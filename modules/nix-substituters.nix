@@ -9,12 +9,29 @@
 {
   imports = [ ncro.nixosModules.default ];
 
-  # We expose the local Nix store as an HTTP binary cache so other tailscale hosts can pull from us.
   services.nix-serve = {
-    enable = config.services.tailscale.enable;
+    enable = true;
     # The default nix-serve package restart-loops because it depends on
-    # Nix::Config, which was dropped along with nix-perl in Nix 2.35.
-    package = pkgs.nix-serve-ng;
+    # Nix::Config, which was dropped along with nix-perl in Nix 2.35, so we use
+    # nix-serve-ng.
+    #
+    # Lix's pkg-config files unconditionally require libcpuid and libseccomp,
+    # which breaks nix-serve-ng on aarch64. Apply the pending upstream fix to
+    # our Lix: https://github.com/NixOS/nixpkgs/issues/539200
+    # https://github.com/NixOS/nixpkgs/pull/539280
+    package = (
+      pkgs.nix-serve-ng.override {
+        nix = pkgs.lix.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [
+            (pkgs.fetchpatch2 {
+              name = "lix-2.95-cpuid-seccomp.patch";
+              url = "https://gerrit.lix.systems/changes/lix~6114/revisions/1/patch?download&raw";
+              hash = "sha256-2J7INu0Ov9bZ/NxelYdlykWcOY1/8PzJXiVXMD1C9JQ=";
+            })
+          ];
+        });
+      }
+    );
   };
 
   # Because Nix requests packages from substituters sequentially, it can take up to
