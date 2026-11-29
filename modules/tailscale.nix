@@ -56,7 +56,9 @@ in
           Type = "oneshot";
           ExecStart = lib.mapAttrsToList (
             endpoint: target:
-            "${lib.getExe config.services.tailscale.package} serve --service=${serviceName} ${
+            "${lib.getExe config.services.tailscale.package} serve --bg${
+              lib.optionalString isServer " --service=${serviceName}"
+            } ${
               {
                 http = "--https";
                 https = "--https";
@@ -66,7 +68,12 @@ in
               .${builtins.head (lib.splitString ":" target)}
             }=${lib.last (lib.splitString ":" endpoint)} ${lib.escapeShellArg target}"
           ) service.endpoints;
-          ExecStop = "${lib.getExe config.services.tailscale.package} serve drain ${serviceName}";
+          # We reset node-level serve config on stop because it lives in
+          # tailscaled and would otherwise outlive the unit, but unlike a
+          # service it can only be cleared all at once.
+          ExecStop = "${lib.getExe config.services.tailscale.package} serve ${
+            if isServer then "drain ${serviceName}" else "reset"
+          }";
           RemainAfterExit = true;
         };
       }
