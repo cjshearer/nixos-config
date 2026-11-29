@@ -5,6 +5,8 @@
 }:
 let
   isServer = builtins.elem config.networking.hostName [ "charon" ];
+  serveServices = config.services.tailscale.serve.services;
+  tailscaleBin = lib.getExe config.services.tailscale.package;
 in
 {
   config = lib.mkIf config.services.tailscale.enable {
@@ -40,43 +42,47 @@ in
     # native serve implementation until this is fixed.
     services.tailscale.serve.enable = lib.mkForce false;
 
-    systemd.services = lib.mapAttrs' (
-      name: service:
-      let
-        serviceName = "svc:${name}";
-      in
-      lib.nameValuePair "tailscaled-serve-${name}" {
-        description = "Tailscale Serve proxy for ${serviceName}";
+    systemd.services.tailscale-serve = lib.mkIf (serveServices != { }) {
+      description = "Tailscale Serve configuration";
 
-        after = [ "tailscaled.service" ];
-        requires = [ "tailscaled.service" ];
-        wantedBy = [ "multi-user.target" ];
+      after = [ "tailscaled.service" ];
+      requires = [ "tailscaled.service" ];
+      wantedBy = [ "multi-user.target" ];
 
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = lib.mapAttrsToList (
-            endpoint: target:
-            "${lib.getExe config.services.tailscale.package} serve --bg${
-              lib.optionalString isServer " --service=${serviceName}"
-            } ${
-              {
-                http = "--https";
-                https = "--https";
-                tcp = "--tcp";
-                "tls-terminated-tcp" = "--tls-terminated-tcp";
-              }
-              .${builtins.head (lib.splitString ":" target)}
-            }=${lib.last (lib.splitString ":" endpoint)} ${lib.escapeShellArg target}"
-          ) service.endpoints;
-          # We reset node-level serve config on stop because it lives in
-          # tailscaled and would otherwise outlive the unit, but unlike a
-          # service it can only be cleared all at once.
-          ExecStop = "${lib.getExe config.services.tailscale.package} serve ${
-            if isServer then "drain ${serviceName}" else "reset"
-          }";
-          RemainAfterExit = true;
-        };
-      }
-    ) config.services.tailscale.serve.services;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.flatten (
+          lib.mapAttrsToList (
+            name: service:
+            lib.mapAttrsToList (
+              endpoint: target:
+              "${tailscaleBin} serve --bg${
+                lib.optionalString isServer " --service=svc:${name}"
+              } ${
+                {
+                  http = "--https";
+                  https = "--https";
+                  tcp = "--tcp";
+                  "tls-terminated-tcp" = "--tls-terminated-tcp";
+                }
+                .${builtins.head (lib.splitString ":" target)}
+              }=${lib.last (lib.splitString ":" endpoint)} ${lib.escapeShellArg target}"
+            ) service.endpoints
+          ) serveServices
+        );
+        # We reset node-level serve config on stop because it lives in
+        # tailscaled and would otherwise outlive the unit, but unlike a
+        # service it can only be cleared all at once.
+        ExecStop =
+          if isServer then
+            lib.mapAttrsToList (
+              name: _:
+              "${tailscaleBin} serve drain svc:${name}"
+            ) serveServices
+          else
+            [ "${tailscaleBin} serve reset" ];
+        RemainAfterExit = true;
+      };
+    };
   };
 }
