@@ -87,26 +87,56 @@
         programs.opencode.skills.journal = ''
           ---
           name: journal
-          description: Create journal entries
+          description: Write or backfill dated work and personal logs
           ---
 
-          You record high level, high signal information in journal entries. Entries should be
-          sorted by date, with the most recent entry at the top.
+          Write for me later, when I already know the topic. Read a few comparable entries in the
+          target log to get the voice and continue from what I've already written.
 
-          ```md
-          # [work/personal/project-name/etc.]-log
+          ## What to keep
 
-          An optional, small amount of information that is frequently referenced.
+          Before drafting, pick the decision, result, discovery, or blocker I'd miss if I didn't
+          write it down. Use what I asked, corrected, or accepted to find the point, and the
+          evidence to check what happened. Don't recap every session or attempt.
 
-          ## YYYY-MM-DD
+          Start with a sentence or two for a routine update. Keep a reason, a concrete check that
+          changed my confidence, or the next step if it helps me remember, explain, or resume the
+          work. Name a person if their input or ownership explains what happened. Keep a measure or
+          technical detail when it shows what changed or would save another investigation. Go longer
+          when the reasoning, a separate outcome, or a handoff needs it.
 
-          ### Topic that is usually repeated across multiple days
+          Read the draft once for what can go. Cut routine checks, temporary work, and details that
+          don't affect the result, why it happened, or where I left off. Don't squeeze a list of
+          changes into one long sentence. A one-line note can be complete.
 
-          A summary of work done on this day, relevant to this topic, written in the first person.
-          Avoid using bullet points or lists; prefer full sentences in paragraphs. Refer to existing
-          journal entries for context, avoid repetition, and follow the existing tone, style, and
-          brevity.
-          ```
+          For backfills, use the dates of the messages and outcomes, not the session's last update.
+          Distinguish an idea, an attempt, and a confirmed result. Don't infer a conversation or a
+          status from missing evidence. Keep doubts and unfinished work if they mattered then.
+
+          ## Voice and brevity
+
+          Use plain first-person sentences, following the order things happened when it helps
+          explain why. Imitate the plain prose, not pasted replies, logs, or specifications. Em
+          dashes, smart quotes, and lots of emphasis are clues, not proof of authorship. Use
+          straight punctuation and sparse Markdown. A link, code name, or list is fine when it
+          serves the note, not as decoration. Don't imitate typos.
+
+          ## Layout
+
+          Match the target filename and nearby entries. Keep the preamble intact. Use `##
+          YYYY-MM-DD`, newest first, and add to an existing date and topic rather than duplicating
+          them. Personal logs use plain `### <topic>` headings.
+
+          ## Only for `work-log.md`
+
+          Use `### Story - <title> - <key>` for stories and reuse their titles and keys across
+          dates. Other topics can keep plain headings. If a story has no key yet, match the log's
+          placeholder convention instead of inventing one.
+
+          When asked to draft a story, search case-insensitively for `acceptance criteria` and read
+          around the matching story headings. A description can sit next to daily prose without a
+          separator. Describe the need and scope briefly, then use `**Acceptance Criteria:**` with a
+          short list of observable outcomes. Don't repeat the description in daily notes.
         '';
 
         programs.opencode.skills.quick-edit = ''
