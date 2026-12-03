@@ -60,6 +60,7 @@
   programs.discord.enable = true;
   programs.google-chrome.enable = true;
   programs.htop.enable = true;
+  programs.ladybird.enable = true;
   programs.ytmdesktop.enable = true;
 
   services.desktopManager.cosmic.enable = true;

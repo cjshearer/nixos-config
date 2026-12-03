@@ -63,6 +63,7 @@
   programs.google-chrome.enable = true;
   programs.htop.enable = true;
   programs.ideamaker.enable = true;
+  programs.ladybird.enable = true;
   programs.ledger-live-desktop.enable = true;
   programs.libreoffice.enable = true;
   programs.obsidian.enable = true;
