@@ -9,18 +9,7 @@ let
 in
 lib.mkIf config.services.qbittorrent.enable {
   services.qbittorrent = {
-    package =
-      (pkgs.qbittorrent-nox.override {
-        # qbittorrent 5.2.4 still uses libtorrent's 2.0 API.
-        libtorrent-rasterbar = pkgs.libtorrent-rasterbar-2_0_x;
-      }).overrideAttrs
-        (old: {
-          version = "5.2.4";
-          src = old.src.override {
-            rev = "release-5.2.4";
-            hash = "sha256-HCfcwO8GEi4Ixfa+Ue2vgWyp407R3VDGRoLxUqJl1eM=";
-          };
-        });
+    package = pkgs.qbittorrent-nox;
     user = "cjshearer";
     group = "users";
     profileDir = "/home/cjshearer/.local/share/qBittorrent";
