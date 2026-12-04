@@ -17,7 +17,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     systems.url = "github:nix-systems/default-linux";
-    
+
     vscode-server.url = "github:nix-community/nixos-vscode-server";
   };
 
@@ -30,6 +30,23 @@
     }@inputs:
     let
       eachSystem = nixpkgs.lib.genAttrs (import systems);
+
+      overlay =
+        final: prev:
+        nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
+          callPackage = file: args:
+            nixpkgs.lib.callPackageWith (final // { inherit prev; }) file args;
+          directory = ./pkgs;
+        };
+
+      packageNames = builtins.attrNames (
+        nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
+          callPackage = _: _: null;
+          directory = ./pkgs;
+        }
+      );
+
+      packagesFor = eachSystem (system: nixpkgs.legacyPackages.${system}.extend overlay);
     in
     {
       nixosConfigurations = nixpkgs.lib.genAttrs' (nixpkgs.lib.fileset.toList ./hosts) (host: rec {
@@ -38,7 +55,10 @@
           specialArgs = inputs;
           modules = [
             host
-            { networking.hostName = name; }
+            {
+              networking.hostName = name;
+              nixpkgs.overlays = [ overlay ];
+            }
             self.nixosModules.default
           ];
         };
@@ -46,14 +66,8 @@
 
       nixosModules.default.imports = nixpkgs.lib.fileset.toList ./modules;
 
-      packages = eachSystem (
-        system:
-        nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
-          inherit (nixpkgs.legacyPackages.${system}) callPackage;
-          directory = ./pkgs;
-        }
-      );
+      packages = eachSystem (system: nixpkgs.lib.getAttrs packageNames packagesFor.${system});
 
-      legacyPackages = eachSystem (system: import nixpkgs { inherit system; });
+      legacyPackages = packagesFor;
     };
 }
