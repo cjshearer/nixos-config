@@ -12,11 +12,7 @@ in
   options.programs.ytmdesktop.enable = mkEnableOption "ytmdesktop";
 
   config = mkIf cfg.enable {
-    environment.systemPackages = [
-      (pkgs.ytmdesktop.override {
-        commandLineArgs = "--password-store=\"gnome-libsecret\"";
-      })
-    ];
+    environment.systemPackages = [ pkgs.ytmdesktop ];
 
     # required for last.fm integration
     services.gnome.gnome-keyring.enable = true;
