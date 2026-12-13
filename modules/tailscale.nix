@@ -47,10 +47,11 @@ in
 
       after = [ "tailscaled.service" ];
       requires = [ "tailscaled.service" ];
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = [ "tailscaled.service" ];
 
       serviceConfig = {
         Type = "oneshot";
+        ExecStartPre = "${tailscaleBin} wait";
         ExecStart = lib.flatten (
           lib.mapAttrsToList (
             name: service:
