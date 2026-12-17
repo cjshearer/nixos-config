@@ -34,15 +34,15 @@
   services.tailscale.enable = true;
 
   users.cjshearer.services.rclone.webdav.server.enable = true;
+
   home-manager.users.cjshearer.programs.atuin.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
-  home-manager.users.cjshearer.programs.jujutsu.enable = true;
+  home-manager.users.cjshearer.programs.gram.installRemoteServer = true;
   home-manager.users.cjshearer.programs.helix.enable = true;
+  home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.lazygit.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.tmux.enable = true;
-
-  home-manager.users.cjshearer.services.vscode-server.enable = true;
 
   time.timeZone = "America/New_York";
 

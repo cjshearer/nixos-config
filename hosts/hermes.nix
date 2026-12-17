@@ -9,6 +9,7 @@
   home-manager.users.cjshearer.programs.gh.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
   home-manager.users.cjshearer.programs.go.enable = true;
+  home-manager.users.cjshearer.programs.gram.installRemoteServer = true;
   home-manager.users.cjshearer.programs.helix.enable = true;
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.k9s.enable = true;
@@ -19,7 +20,6 @@
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.tmux.enable = true;
 
-  home-manager.users.cjshearer.services.vscode-server.enable = true;
   home-manager.users.cjshearer.services.voxtype.enable = true;
 
   programs.htop.enable = true;

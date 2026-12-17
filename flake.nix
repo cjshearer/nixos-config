@@ -18,7 +18,8 @@
 
     systems.url = "github:nix-systems/default-linux";
 
-    vscode-server.url = "github:nix-community/nixos-vscode-server";
+    zed-extensions.inputs.nixpkgs.follows = "nixpkgs";
+    zed-extensions.url = "github:SwornSystems/nix-zed-extensions";
   };
 
   outputs =
@@ -34,8 +35,7 @@
       overlay =
         final: prev:
         nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
-          callPackage = file: args:
-            nixpkgs.lib.callPackageWith (final // { inherit prev; }) file args;
+          callPackage = file: args: nixpkgs.lib.callPackageWith (final // { inherit prev; }) file args;
           directory = ./pkgs;
         };
 

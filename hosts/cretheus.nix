@@ -39,16 +39,15 @@
   home-manager.users.cjshearer.programs.atuin.enable = true;
   home-manager.users.cjshearer.programs.entr.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
+  home-manager.users.cjshearer.programs.gram.enable = true;
+  home-manager.users.cjshearer.programs.gram.installRemoteServer = true;
   home-manager.users.cjshearer.programs.helix.enable = true;
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.kicad.enable = true;
   home-manager.users.cjshearer.programs.lazygit.enable = true;
   home-manager.users.cjshearer.programs.opencode.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
-  home-manager.users.cjshearer.programs.vscode.enable = true;
   home-manager.users.cjshearer.programs.tmux.enable = true;
-
-  home-manager.users.cjshearer.services.vscode-server.enable = true;
 
   users.cjshearer.programs.dusklight.enable = true;
   users.cjshearer.programs.pcsx2.enable = true;

@@ -39,6 +39,7 @@
   home-manager.users.cjshearer.programs.devenv.enable = true;
   home-manager.users.cjshearer.programs.entr.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
+  home-manager.users.cjshearer.programs.gram.enable = true;
   home-manager.users.cjshearer.programs.helix.enable = true;
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.kicad.enable = true;
@@ -48,7 +49,6 @@
   home-manager.users.cjshearer.programs.orca-slicer.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.thunderbird.enable = true;
-  home-manager.users.cjshearer.programs.vscode.enable = true;
   home-manager.users.cjshearer.programs.tmux.enable = true;
   home-manager.users.cjshearer.services.voxtype.enable = true;
 

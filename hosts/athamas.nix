@@ -40,9 +40,9 @@
 
   home-manager.users.cjshearer.programs.atuin.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
+  home-manager.users.cjshearer.programs.gram.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.thunderbird.enable = true;
-  home-manager.users.cjshearer.programs.vscode.enable = true;
 
   users.cjshearer.services.rclone.webdav.client.enable = true;
 
