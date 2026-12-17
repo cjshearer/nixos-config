@@ -21,6 +21,16 @@
             type = str;
             description = "Destination path relative to the Windows user profile.";
           };
+          readOnly = lib.mkOption {
+            type = bool;
+            default = true;
+            description = "Whether to make the destination file read-only on Windows.";
+          };
+          overwrite = lib.mkOption {
+            type = bool;
+            default = true;
+            description = "Whether to overwrite the destination file on Windows.";
+          };
         };
       });
     default = { };
@@ -87,6 +97,8 @@
         formatCmd = fileCfg: ''
           ${lib.getExe pkgs.rsync} \
             -a --mkpath --copy-links --delete \
+            --chmod=Da=rwx,Fa=r${lib.optionalString (!fileCfg.readOnly) ",Fu+w"} \
+            ${lib.optionalString (!fileCfg.overwrite) "--ignore-existing"} \
             ${lib.escapeShellArg (toString fileCfg.source)} ${''"$windowsHome"/${lib.escapeShellArg fileCfg.destination}''}
 
         '';
