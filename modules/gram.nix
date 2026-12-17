@@ -23,7 +23,8 @@
                 source = "${pkgs.gram.remote_server}/bin";
               };
 
-          home.packages = [ pkgs.cascadia-code ];
+          # We match a font available in Windows to keep a consistent cross-platform experience
+          home.packages = [ (lib.mkIf (!osConfig.wsl.enable) pkgs.cascadia-code) ];
 
           programs.gram = {
             extensionPackages = (
