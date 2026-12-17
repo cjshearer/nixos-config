@@ -16,6 +16,9 @@
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    secretspec.inputs.nixpkgs.follows = "nixpkgs";
+    secretspec.url = "github:MateusAquino/secretspec/cb4849f895947959b96301abad5bced3c11408b4";
+
     systems.url = "github:nix-systems/default-linux";
 
     zed-extensions.inputs.nixpkgs.follows = "nixpkgs";
@@ -35,7 +38,16 @@
       overlay =
         final: prev:
         nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
-          callPackage = file: args: nixpkgs.lib.callPackageWith (final // { inherit prev; }) file args;
+          callPackage =
+            file: args:
+            nixpkgs.lib.callPackageWith (
+              final
+              // {
+                inherit prev;
+                # remove once our pkgs/secretspec.nix overlay is obsolete
+                secretspecFlake = inputs.secretspec;
+              }
+            ) file args;
           directory = ./pkgs;
         };
 
@@ -61,6 +73,7 @@
               nixpkgs.overlays = [ overlay ];
             }
             self.nixosModules.default
+            inputs.secretspec.nixosModules.default
           ];
         };
       });

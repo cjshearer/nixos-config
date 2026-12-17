@@ -45,7 +45,6 @@
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.kicad.enable = true;
   home-manager.users.cjshearer.programs.lazygit.enable = true;
-  home-manager.users.cjshearer.programs.opencode.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.tmux.enable = true;
 
@@ -61,6 +60,7 @@
   programs.htop.enable = true;
   programs.ladybird.enable = true;
   programs.ytmdesktop.enable = true;
+  services.opencode.enable = true;
 
   services.desktopManager.cosmic.enable = true;
   services.logiops.enable = true;

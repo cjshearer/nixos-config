@@ -120,6 +120,7 @@
         "nixos-hardware": "nixos-hardware",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs",
+        "secretspec": "secretspec",
         "systems": "systems",
         "zed-extensions": "zed-extensions"
       }
@@ -142,6 +143,27 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "secretspec": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797708641,
+        "narHash": "sha256-WiV0yM1eVG3c6lqX8soLigsef7cg23MYMpbimGygRIk=",
+        "owner": "MateusAquino",
+        "repo": "secretspec",
+        "rev": "cb4849f895947959b96301abad5bced3c11408b4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "MateusAquino",
+        "repo": "secretspec",
+        "rev": "cb4849f895947959b96301abad5bced3c11408b4",
         "type": "github"
       }
     },

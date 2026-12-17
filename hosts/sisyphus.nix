@@ -44,8 +44,6 @@
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.kicad.enable = true;
   home-manager.users.cjshearer.programs.lazygit.enable = true;
-  home-manager.users.cjshearer.programs.opencode.enable = true;
-  home-manager.users.cjshearer.programs.opencode.web.enable = true;
   home-manager.users.cjshearer.programs.orca-slicer.enable = true;
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.thunderbird.enable = true;
@@ -74,7 +72,10 @@
   services.desktopManager.cosmic.enable = true;
   services.liquidctl.enable = true;
   services.logiops.enable = true;
+  services.opencode.enable = true;
+  services.opencode.web.enable = true;
   services.pipewire.enable = true;
+  services.secretspec.enable = true;
   services.tailscale.enable = true;
 
   time.timeZone = "America/New_York";
