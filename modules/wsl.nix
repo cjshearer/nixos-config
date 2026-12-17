@@ -86,8 +86,9 @@
         files = lib.attrValues config.windows.files;
         formatCmd = fileCfg: ''
           ${lib.getExe pkgs.rsync} \
-            -a --mkpath --copy-links --chmod=Da=rwx,Fa=r --checksum \
-            ${lib.escapeShellArg (toString fileCfg.source)} "$windowsHome/${fileCfg.destination}"
+            -a --mkpath --copy-links --delete \
+            ${lib.escapeShellArg (toString fileCfg.source)} ${''"$windowsHome"/${lib.escapeShellArg fileCfg.destination}''}
+
         '';
       in
       ''
