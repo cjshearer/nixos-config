@@ -124,6 +124,9 @@
 
                   rust-analyzer.binary.path = lib.getExe pkgs.rust-analyzer;
 
+                  tombi.binary.arguments = [ "lsp" ];
+                  tombi.binary.path = lib.getExe pkgs.tombi;
+
                   vtsls.binary.arguments = [ "--stdio" ];
                   vtsls.binary.path = lib.getExe pkgs.vtsls;
 
