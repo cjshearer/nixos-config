@@ -200,11 +200,9 @@ let
   # The server is reachable directly on the tailnet and through the tailnet files service for
   # Android. Access is controlled by Tailscale.
 
-  port = 8090;
-
   cacheDirName = "rclone-webdav";
 
-  clientUrl = "http://charon:${toString port}/";
+  clientUrl = webdav.server.url;
 
 in
 {
@@ -254,7 +252,25 @@ in
     };
 
     webdav = {
-      server.enable = lib.mkEnableOption "the WebDAV hub for the OneDrive remote";
+      server = {
+        enable = lib.mkEnableOption "the WebDAV server for the OneDrive remote";
+        host = lib.mkOption {
+          type = lib.types.str;
+          default = "charon";
+          description = "Host name where the WebDAV server is reachable on the tailnet.";
+        };
+        port = lib.mkOption {
+          type = lib.types.port;
+          default = 8090;
+          description = "TCP port the WebDAV server listens on.";
+        };
+        url = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = "http://${config.users.cjshearer.services.rclone.webdav.server.host}:${toString config.users.cjshearer.services.rclone.webdav.server.port}/";
+          description = "URL of the WebDAV server clients mount.";
+        };
+      };
       client.enable = lib.mkEnableOption "mounting the WebDAV hub";
     };
   };
@@ -303,16 +319,20 @@ in
       };
     })
 
-    # Serve the remote over WebDAV on charon.
+    # Serve the remote over WebDAV on the server host.
     (lib.mkIf webdav.server.enable {
       assertions = [
         {
           assertion = config.services.tailscale.enable;
-          message = "The WebDAV hub is served over the tailnet but services.tailscale.enable is false.";
+          message = "The WebDAV server is served over the tailnet but services.tailscale.enable is false.";
+        }
+        {
+          assertion = config.networking.hostName == webdav.server.host;
+          message = "The WebDAV server is enabled on ${config.networking.hostName} but webdav.server.host is ${webdav.server.host}.";
         }
       ];
 
-      networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ port ];
+      networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ webdav.server.port ];
 
       # OneDrive cannot list the Personal Vault through the API and emits repeated
       # invalidResourceId errors (rclone#8736).
@@ -328,7 +348,7 @@ in
           RestartSec = "5s";
           ExecStart = pkgs.writeShellScript "rclone-webdav-server" ''
             exec ${rcloneBin} serve webdav ${remoteName}: ${onedriveArgs} \
-              --addr :${toString port} \
+              --addr :${toString webdav.server.port} \
               ${
                 lib.escapeShellArgs [
                   "--cache-dir"
@@ -352,7 +372,7 @@ in
         };
       };
 
-      services.tailscale.serve.services.files.endpoints."tcp:443" = "http://127.0.0.1:${toString port}";
+      services.tailscale.serve.services.files.endpoints."tcp:443" = "http://127.0.0.1:${toString webdav.server.port}";
     })
 
     # Mount the WebDAV hub on client hosts.
@@ -364,9 +384,9 @@ in
         }
       ];
 
-      # The WebDAV client talks to charon, not to OneDrive, so it only needs the IPv4 bind.
+      # The WebDAV client talks to the hub, not to OneDrive, so it only needs the IPv4 bind.
       systemd.services.rclone-webdav-client = {
-        description = "Mount the charon WebDAV hub";
+        description = "Mount the ${webdav.server.host} WebDAV server";
         wantedBy = [ "multi-user.target" ];
         after = [
           "network-online.target"
