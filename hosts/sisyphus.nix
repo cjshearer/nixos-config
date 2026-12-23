@@ -55,7 +55,7 @@
   users.cjshearer.programs.dusklight.enable = true;
   users.cjshearer.programs.pcsx2.enable = true;
 
-  users.cjshearer.services.rclone.webdav.client.enable = true;
+  users.cjshearer.services.rclone.webdav.mounts.onedrive.enable = true;
 
   programs.blender.enable = true;
   programs.direnv.enable = true;

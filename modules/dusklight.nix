@@ -19,6 +19,6 @@
       })
     ];
 
-    users.cjshearer.services.rclone.webdav.client.enable = lib.mkDefault true;
+    users.cjshearer.services.rclone.webdav.mounts.onedrive.enable = true;
   };
 }

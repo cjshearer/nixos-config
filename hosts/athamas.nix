@@ -44,7 +44,7 @@
   home-manager.users.cjshearer.programs.ssh.enable = true;
   home-manager.users.cjshearer.programs.thunderbird.enable = true;
 
-  users.cjshearer.services.rclone.webdav.client.enable = true;
+  users.cjshearer.services.rclone.webdav.mounts.onedrive.enable = true;
 
   programs.direnv.enable = true;
   programs.discord.enable = true;

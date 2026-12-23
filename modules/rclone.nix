@@ -68,143 +68,9 @@
   lib,
   pkgs,
   config,
+  utils,
   ...
 }:
-let
-  rcloneBin = lib.getExe pkgs.rclone;
-  webdav = config.users.cjshearer.services.rclone.webdav;
-
-  remoteName = "onedrive";
-
-  mountPoint = "/mnt/onedrive";
-  wrappers = "/run/wrappers/bin";
-  unmount = path: "${wrappers}/fusermount3 -uz ${lib.escapeShellArg path}";
-
-  dirCacheTime = "24h";
-  pollInterval = "30s";
-
-  # `--exclude` flags for a list of glob patterns.
-  excludeFlags =
-    patterns:
-    lib.concatMap (pattern: [
-      "--exclude"
-      pattern
-    ]) patterns;
-
-  isRemotePath = path: builtins.match "^[^/][^:]*:.*" path != null;
-
-  mkUnitName = name: operation: "rclone-${name}-${operation}";
-  mkSeedUnitName = name: operation: "${mkUnitName name operation}-seed";
-
-  isSeedOp = op: op.cfg.operation == "sync" && !isRemotePath op.cfg.src && isRemotePath op.cfg.dst;
-
-  operations = lib.mapAttrsToList (name: opCfg: {
-    inherit name;
-    cfg = opCfg;
-  }) config.users.cjshearer.services.rclone.operations;
-
-  # OneDrive throttles concurrent rclone processes, and IPv6 on charon is
-  # unreliable (global addresses go deprecated while v6 connects to the internet
-  # fail), so rclone's default IPv6 sockets black-hole and every request on them
-  # stalls until timeout. Bind to 0.0.0.0 to force IPv4, and bound request
-  # retries so one stalled request cannot hold a process for minutes.
-  onedriveArgs = lib.escapeShellArgs [
-    "--bind"
-    "0.0.0.0"
-    "--tpslimit"
-    "10"
-    "--tpslimit-burst"
-    "1"
-    "--timeout"
-    "15s"
-    "--contimeout"
-    "10s"
-    "--low-level-retries"
-    "2"
-    "--retries"
-    "3"
-  ];
-
-  mkExecStart =
-    op:
-    let
-      src = lib.escapeShellArg op.cfg.src;
-      dst = lib.escapeShellArg op.cfg.dst;
-      excludeArgs = lib.escapeShellArgs (excludeFlags op.cfg.exclude);
-    in
-    if op.isSeed or false then
-      let
-        marker = "/home/cjshearer/.local/state/rclone/${op.name}.seeded";
-      in
-      pkgs.writeShellScript "rclone-${op.name}-seed" ''
-        set -euo pipefail
-        marker=${lib.escapeShellArg marker}
-        if [ -e "$marker" ]; then
-          exit 0
-        fi
-        ${rcloneBin} copy --ignore-existing ${onedriveArgs} ${excludeArgs} ${dst} ${src}
-        ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg (builtins.dirOf marker)}
-        ${pkgs.coreutils}/bin/touch "$marker"
-      ''
-    else
-      pkgs.writeShellScript "rclone-${op.name}" (
-        ''
-          set -euo pipefail
-          ${rcloneBin} mkdir ${onedriveArgs} ${src}
-          ${rcloneBin} mkdir ${onedriveArgs} ${dst}
-        ''
-        + (
-          {
-            copy = "exec ${rcloneBin} copy ${onedriveArgs} --update ${excludeArgs} ${src} ${dst}";
-            sync = "exec ${rcloneBin} sync ${onedriveArgs} ${excludeArgs} ${src} ${dst}";
-          }
-          .${op.cfg.operation}
-        )
-      );
-
-  mkService =
-    op:
-    let
-      isSeed = op.isSeed or false;
-      needsNetwork = isRemotePath op.cfg.src || isRemotePath op.cfg.dst;
-      needsSeed = !isSeed && isSeedOp op;
-    in
-    lib.nameValuePair
-      (if isSeed then mkSeedUnitName op.name op.cfg.operation else mkUnitName op.name op.cfg.operation)
-      {
-        after = lib.optional needsNetwork "network-online.target" ++ lib.optional needsSeed op.cfg.seedUnit;
-        requires = lib.optional needsSeed op.cfg.seedUnit;
-        wants = lib.optional needsNetwork "network-online.target";
-        wantedBy = lib.optional isSeed "multi-user.target";
-        serviceConfig = {
-          User = "cjshearer";
-          Type = "oneshot";
-          TimeoutStartSec = "infinity";
-          ExecStart = mkExecStart op;
-        };
-      };
-
-  mkTimer =
-    op:
-    lib.nameValuePair (mkUnitName op.name op.cfg.operation) {
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "1m";
-        OnUnitInactiveSec = "15m";
-        RandomizedDelaySec = "1m";
-      };
-    };
-
-  # -- WebDAV hub ------------------------------------------------------------------------------
-  #
-  # The server is reachable directly on the tailnet and through the tailnet files service for
-  # Android. Access is controlled by Tailscale.
-
-  cacheDirName = "rclone-webdav";
-
-  clientUrl = webdav.server.url;
-
-in
 {
   options.users.cjshearer.services.rclone = {
     operations = lib.mkOption {
@@ -242,7 +108,7 @@ in
               seedUnit = lib.mkOption {
                 type = lib.types.str;
                 readOnly = true;
-                default = "${mkSeedUnitName name config.operation}.service";
+                default = "rclone-${name}-${config.operation}-seed.service";
                 description = "Systemd unit name for this operation's seed step.";
               };
             };
@@ -271,173 +137,329 @@ in
           description = "URL of the WebDAV server clients mount.";
         };
       };
-      client.enable = lib.mkEnableOption "mounting the WebDAV hub";
+      mounts = lib.mkOption {
+        description = "OneDrive paths to mount over the WebDAV server.";
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              enable = lib.mkEnableOption "this mount";
+              remotePath = lib.mkOption {
+                type = lib.types.strMatching "(/.*)?";
+                default = "";
+                description = "Path in the OneDrive remote to mount.";
+              };
+              mountPoint = lib.mkOption {
+                type = lib.types.path;
+                description = "Local directory to mount the remote path at.";
+              };
+              dirCacheTime = lib.mkOption {
+                type = lib.types.strMatching "(off|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|M|y))+)";
+                default = "24h";
+                description = "How long rclone should cache directory listings.";
+              };
+              user = lib.mkOption {
+                type = lib.types.str;
+                default = "cjshearer";
+                description = "User that owns the mount service and process.";
+              };
+            };
+          }
+        );
+      };
     };
   };
 
-  config = lib.mkMerge [
-    # The OneDrive remote config and its operations. The remote is also needed by the WebDAV
-    # server, so it is gated on either.
-    (lib.mkIf (operations != [ ] || webdav.server.enable) {
-      systemd.services =
-        lib.listToAttrs (map mkService operations)
-        // lib.listToAttrs (
-          map (op: mkService (op // { isSeed = true; })) (lib.filter isSeedOp operations)
-        );
-      systemd.timers = lib.listToAttrs (map mkTimer operations);
+  config =
+    let
+      webdav = config.users.cjshearer.services.rclone.webdav;
+      rcloneBin = lib.getExe pkgs.rclone;
+    in
+    lib.mkMerge [
+      {
+        users.cjshearer.services.rclone.webdav.mounts.onedrive.mountPoint = "/mnt/onedrive";
+      }
 
-      # This assumes the operations are onedrive. If that changes, so should this configuration.
-      home-manager.users.cjshearer.programs.rclone = {
-        enable = true;
-        remotes.${remoteName} = {
-          config = {
-            delta = true;
-            drive_type = "personal";
-            type = "onedrive";
+      # The OneDrive remote, its operations, and the WebDAV server that serves it.
+      (lib.mkIf webdav.server.enable (
+        let
+          # The instance running WebDAV only has 200GB that isn't replicated, so we back it with a
+          # more durable cloud service with greater storage capacity.
+          webdavStorageBackend = "onedrive";
+
+          # OneDrive throttles concurrent rclone processes, and IPv6 on charon is unreliable (global
+          # addresses go deprecated while v6 connects to the internet fail), so rclone's default
+          # IPv6 sockets black-hole and every request on them stalls until timeout. Bind to 0.0.0.0
+          # to force IPv4, and bound request retries so one stalled request cannot hold a process
+          # for minutes.
+          onedriveArgs = [
+            "--bind"
+            "0.0.0.0"
+            "--tpslimit"
+            "10"
+            "--tpslimit-burst"
+            "1"
+            "--timeout"
+            "15s"
+            "--contimeout"
+            "10s"
+            "--low-level-retries"
+            "2"
+            "--retries"
+            "3"
+          ];
+
+          mkOperationUnits =
+            name: opCfg:
+            let
+              opName = "rclone-${name}-${opCfg.operation}";
+              srcRemote = builtins.match "^[^/][^:]*:.*" opCfg.src != null;
+              dstRemote = builtins.match "^[^/][^:]*:.*" opCfg.dst != null;
+              needsNetwork = srcRemote || dstRemote;
+              seeded = opCfg.operation == "sync" && !srcRemote && dstRemote;
+
+              excludeArgs = lib.concatMap (pattern: [
+                "--exclude"
+                pattern
+              ]) opCfg.exclude;
+
+              rcloneCmd = args: lib.escapeShellArgs ([ rcloneBin ] ++ args);
+              transferArgs = [
+                opCfg.operation
+              ]
+              ++ onedriveArgs
+              ++ lib.optional (opCfg.operation == "copy") "--update"
+              ++ excludeArgs
+              ++ [
+                opCfg.src
+                opCfg.dst
+              ];
+
+              markerDir = "/home/cjshearer/.local/state/rclone";
+              marker = "${markerDir}/${name}.seeded";
+
+              mainScript = pkgs.writeShellScript "rclone-${name}" ''
+                set -euo pipefail
+                ${rcloneCmd ([ "mkdir" ] ++ onedriveArgs ++ [ opCfg.src ])}
+                ${rcloneCmd ([ "mkdir" ] ++ onedriveArgs ++ [ opCfg.dst ])}
+                exec ${rcloneCmd transferArgs}
+              '';
+
+              seedScript = pkgs.writeShellScript "rclone-${name}-seed" ''
+                set -euo pipefail
+                marker=${lib.escapeShellArg marker}
+                if [ -e "$marker" ]; then
+                  exit 0
+                fi
+                ${rcloneCmd (
+                  [
+                    "copy"
+                    "--ignore-existing"
+                  ]
+                  ++ onedriveArgs
+                  ++ excludeArgs
+                  ++ [
+                    opCfg.dst
+                    opCfg.src
+                  ]
+                )}
+                ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg markerDir}
+                ${pkgs.coreutils}/bin/touch "$marker"
+              '';
+
+              oneshotConfig = {
+                User = "cjshearer";
+                Type = "oneshot";
+                TimeoutStartSec = "infinity";
+              };
+            in
+            {
+              services = {
+                ${opName} = {
+                  after = lib.optional needsNetwork "network-online.target" ++ lib.optional seeded opCfg.seedUnit;
+                  requires = lib.optional seeded opCfg.seedUnit;
+                  wants = lib.optional needsNetwork "network-online.target";
+                  serviceConfig = oneshotConfig // {
+                    ExecStart = mainScript;
+                  };
+                };
+              }
+              // lib.optionalAttrs seeded {
+                "${opName}-seed" = {
+                  wantedBy = [ "multi-user.target" ];
+                  after = lib.optional needsNetwork "network-online.target";
+                  wants = lib.optional needsNetwork "network-online.target";
+                  serviceConfig = oneshotConfig // {
+                    ExecStart = seedScript;
+                  };
+                };
+              };
+              timers.${opName} = {
+                wantedBy = [ "timers.target" ];
+                timerConfig = {
+                  OnBootSec = "1m";
+                  OnUnitInactiveSec = "15m";
+                  RandomizedDelaySec = "1m";
+                };
+              };
+            };
+        in
+        {
+          systemd = lib.mkMerge (
+            lib.mapAttrsToList mkOperationUnits config.users.cjshearer.services.rclone.operations
+            ++ [
+              {
+                services.rclone-webdav = {
+                  description = "rclone WebDAV server for OneDrive";
+                  wantedBy = [ "multi-user.target" ];
+                  after = [ "network-online.target" ];
+                  wants = [ "network-online.target" ];
+                  serviceConfig = {
+                    User = "cjshearer";
+                    CacheDirectory = "rclone-webdav";
+                    Restart = "always";
+                    RestartSec = "5s";
+                    # OneDrive cannot list the Personal Vault through the API and emits repeated
+                    # invalidResourceId errors (rclone#8736).
+                    ExecStart = pkgs.writeShellScript "rclone-webdav-server" ''
+                      exec ${rcloneBin} serve webdav ${webdavStorageBackend}: ${lib.escapeShellArgs onedriveArgs} \
+                        --addr :${toString webdav.server.port} \
+                        ${
+                          lib.escapeShellArgs [
+                            "--cache-dir"
+                            "/var/cache/rclone-webdav"
+                            "--vfs-cache-mode"
+                            "full"
+                            "--vfs-cache-max-size"
+                            "20G"
+                            "--vfs-cache-max-age"
+                            "2w"
+                            "--vfs-cache-min-free-space"
+                            "10G"
+                            "--dir-cache-time"
+                            "24h"
+                            "--poll-interval"
+                            "30s"
+                          ]
+                        } \
+                        --exclude ${lib.escapeShellArg "/Personal Vault/**"}
+                    '';
+                  };
+                };
+              }
+            ]
+          );
+
+          # This assumes the operations are onedrive. If that changes, so should this configuration.
+          home-manager.users.cjshearer.programs.rclone = {
+            enable = true;
+            remotes.${webdavStorageBackend} = {
+              config = {
+                delta = true;
+                drive_type = "personal";
+                type = "onedrive";
+              };
+
+              # this is a hack to persist rclone secrets that are not managed by home-manager:
+              # https://github.com/nix-community/home-manager/pull/7688#issuecomment-3217292389
+              secrets = lib.genAttrs [ "drive_id" "token" ] (key: ''
+                $(
+                tmp=$(mktemp)
+                ${rcloneBin} config dump --config "$configPath" \
+                  | ${lib.getExe pkgs.jq} -r '.${webdavStorageBackend}.${key} // empty' > "$tmp"
+                echo "$tmp"
+                )'');
+            };
           };
 
-          # this is a hack to persist rclone secrets that are not managed by home-manager:
-          # https://github.com/nix-community/home-manager/pull/7688#issuecomment-3217292389
-          secrets = {
-            drive_id = ''
-              $(
-              tmp=$(mktemp)
-              ${rcloneBin} config dump --config "$configPath" \
-                | ${lib.getExe pkgs.jq} -r '.${remoteName}.drive_id // empty' > "$tmp"
-              echo "$tmp"
-              )'';
+          networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ webdav.server.port ];
 
-            token = ''
-              $(
-              tmp=$(mktemp)
-              ${rcloneBin} config dump --config "$configPath" \
-                | ${lib.getExe pkgs.jq} -r '.${remoteName}.token // empty' > "$tmp"
-              echo "$tmp"
-              )'';
-          };
-        };
-      };
-    })
-
-    # Serve the remote over WebDAV on the server host.
-    (lib.mkIf webdav.server.enable {
-      assertions = [
-        {
-          assertion = config.services.tailscale.enable;
-          message = "The WebDAV server is served over the tailnet but services.tailscale.enable is false.";
+          services.tailscale.serve.services.files.endpoints."tcp:443" =
+            "http://127.0.0.1:${toString webdav.server.port}";
         }
-        {
-          assertion = config.networking.hostName == webdav.server.host;
-          message = "The WebDAV server is enabled on ${config.networking.hostName} but webdav.server.host is ${webdav.server.host}.";
-        }
-      ];
+      ))
 
-      networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ webdav.server.port ];
+      # Mount the WebDAV hub on client hosts.
+      (
+        let
+          enabledMounts = lib.filterAttrs (_: cfg: cfg.enable) webdav.mounts;
+          wrappers = "/run/wrappers/bin";
+          unmount = path: "${wrappers}/fusermount3 -uz ${lib.escapeShellArg path}";
+        in
+        lib.mkIf (builtins.attrNames enabledMounts != [ ]) {
+          assertions = [
+            {
+              assertion = config.services.tailscale.enable;
+              message = "WebDAV is inaccessible without services.tailscale.enable";
+            }
+          ];
 
-      # OneDrive cannot list the Personal Vault through the API and emits repeated
-      # invalidResourceId errors (rclone#8736).
-      systemd.services.rclone-webdav = {
-        description = "rclone WebDAV server for OneDrive";
-        wantedBy = [ "multi-user.target" ];
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        serviceConfig = {
-          User = "cjshearer";
-          CacheDirectory = cacheDirName;
-          Restart = "always";
-          RestartSec = "5s";
-          ExecStart = pkgs.writeShellScript "rclone-webdav-server" ''
-            exec ${rcloneBin} serve webdav ${remoteName}: ${onedriveArgs} \
-              --addr :${toString webdav.server.port} \
-              ${
-                lib.escapeShellArgs [
-                  "--cache-dir"
-                  "/var/cache/${cacheDirName}"
+          # WebDAV clients talk to the server, not to OneDrive, so they only need the IPv4 bind.
+          systemd.services = lib.mapAttrs' (
+            name: cfg:
+            lib.nameValuePair "rclone-webdav-${name}" {
+              description = "Mount the ${webdav.server.host} WebDAV server at ${cfg.mountPoint}";
+              wantedBy = [ "multi-user.target" ];
+              after = [
+                "network-online.target"
+                "tailscaled.service"
+              ];
+              wants = [
+                "network-online.target"
+                "tailscaled.service"
+              ];
+              serviceConfig = {
+                User = cfg.user;
+                Environment = [
+                  "PATH=${wrappers}:$PATH"
+                ];
+                Type = "notify";
+                Restart = "on-failure";
+                RestartSec = "15s";
+                TimeoutStopSec = "15s";
+                KillSignal = "SIGINT";
+                ExecStartPre = [
+                  "-${unmount cfg.mountPoint}"
+                  (utils.escapeSystemdExecArgs [
+                    (lib.getExe pkgs.curl)
+                    "--fail"
+                    "--silent"
+                    "--show-error"
+                    "--connect-timeout"
+                    "3"
+                    "--max-time"
+                    "10"
+                    webdav.server.url
+                  ])
+                ];
+                ExecStart = utils.escapeSystemdExecArgs [
+                  rcloneBin
+                  "mount"
+                  ":webdav:${cfg.remotePath}"
+                  cfg.mountPoint
+                  "--bind"
+                  "0.0.0.0"
+                  "--webdav-url"
+                  webdav.server.url
+                  "--webdav-vendor"
+                  "other"
                   "--vfs-cache-mode"
-                  "full"
-                  "--vfs-cache-max-size"
-                  "20G"
-                  "--vfs-cache-max-age"
-                  "2w"
-                  "--vfs-cache-min-free-space"
-                  "10G"
+                  "writes"
                   "--dir-cache-time"
-                  dirCacheTime
-                  "--poll-interval"
-                  pollInterval
-                ]
-              } \
-              ${lib.escapeShellArgs (excludeFlags [ "/Personal Vault/**" ])}
-          '';
-        };
-      };
+                  cfg.dirCacheTime
+                ];
+                ExecStop = unmount cfg.mountPoint;
+                ExecStopPost = "-${unmount cfg.mountPoint}";
+              };
+            }
+          ) enabledMounts;
 
-      services.tailscale.serve.services.files.endpoints."tcp:443" = "http://127.0.0.1:${toString webdav.server.port}";
-    })
-
-    # Mount the WebDAV hub on client hosts.
-    (lib.mkIf webdav.client.enable {
-      assertions = [
-        {
-          assertion = config.services.tailscale.enable;
-          message = "The WebDAV client uses Tailscale but services.tailscale.enable is false.";
+          home-manager.users.cjshearer.xdg.userDirs = lib.mkIf webdav.mounts.onedrive.enable {
+            documents = "${webdav.mounts.onedrive.mountPoint}/Documents";
+            music = "${webdav.mounts.onedrive.mountPoint}/Music";
+            pictures = "${webdav.mounts.onedrive.mountPoint}/Pictures";
+            videos = "${webdav.mounts.onedrive.mountPoint}/Videos";
+          };
         }
-      ];
-
-      # The WebDAV client talks to the hub, not to OneDrive, so it only needs the IPv4 bind.
-      systemd.services.rclone-webdav-client = {
-        description = "Mount the ${webdav.server.host} WebDAV server";
-        wantedBy = [ "multi-user.target" ];
-        after = [
-          "network-online.target"
-          "tailscaled.service"
-        ];
-        wants = [
-          "network-online.target"
-          "tailscaled.service"
-        ];
-        serviceConfig = {
-          User = "cjshearer";
-          Environment = [
-            "PATH=${wrappers}:$PATH"
-          ];
-          Type = "notify";
-          Restart = "on-failure";
-          RestartSec = "15s";
-          TimeoutStopSec = "15s";
-          KillSignal = "SIGINT";
-          ExecStartPre = [
-            "-${unmount mountPoint}"
-            (pkgs.writeShellScript "rclone-webdav-client-check" ''
-              exec ${lib.getExe pkgs.curl} \
-                --fail --silent --show-error \
-                --connect-timeout 3 --max-time 10 \
-                ${lib.escapeShellArg clientUrl}
-            '')
-          ];
-          ExecStart = pkgs.writeShellScript "rclone-webdav-client-start" ''
-            exec ${rcloneBin} mount :webdav: ${lib.escapeShellArg mountPoint} \
-              --bind 0.0.0.0 \
-              --webdav-url ${lib.escapeShellArg clientUrl} \
-              --webdav-vendor other \
-              ${lib.escapeShellArgs [
-                "--vfs-cache-mode"
-                "writes"
-                "--dir-cache-time"
-                dirCacheTime
-              ]}
-          '';
-          ExecStop = unmount mountPoint;
-          ExecStopPost = "-${unmount mountPoint}";
-        };
-      };
-
-      home-manager.users.cjshearer.xdg.userDirs = {
-        documents = "${mountPoint}/Documents";
-        music = "${mountPoint}/Music";
-        pictures = "${mountPoint}/Pictures";
-        videos = "${mountPoint}/Videos";
-      };
-    })
-  ];
+      )
+    ];
 }
