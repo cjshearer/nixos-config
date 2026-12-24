@@ -147,6 +147,9 @@
                 };
               };
 
+              node.path = lib.getExe pkgs.nodejs;
+              node.npm_path = lib.getExe' pkgs.nodejs "npm";
+
               minimap.show = "always";
 
               preferred_line_length = 100;
