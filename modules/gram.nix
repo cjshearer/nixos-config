@@ -81,70 +81,61 @@
                   language_servers = [ "rumdl" ];
                   preferred_line_length = 80;
                 };
-                Nix.formatter.external.command = "nixfmt";
+                Nix.formatter.external.command = lib.getExe pkgs.nixfmt;
               };
 
-              linux = {
-                dap.Delve.binary = lib.getExe pkgs.delve;
-                dap.netcoredbg.binary = lib.getExe pkgs.netcoredbg;
-                languages.Nix.formatter.external.command = lib.getExe pkgs.nixfmt;
-                lsp = {
-                  basedpyright.binary.arguments = [ "--stdio" ];
-                  basedpyright.binary.path = lib.getExe' pkgs.basedpyright "basedpyright-langserver";
-
-                  bash-language-server.binary.arguments = [ "start" ];
-                  bash-language-server.binary.path = lib.getExe pkgs.bash-language-server;
-
-                  biome.binary.arguments = [ "lsp-proxy" ];
-                  biome.binary.path = lib.getExe pkgs.biome;
-
-                  codebook.binary.arguments = [ "serve" ];
-                  codebook.binary.path = lib.getExe pkgs.codebook;
-
-                  gopls.binary.arguments = [ "-mode=stdio" ];
-                  gopls.binary.path = lib.getExe pkgs.gopls;
-
-                  json-language-server.binary.arguments = [ "--stdio" ];
-                  json-language-server.binary.path = lib.getExe pkgs.vscode-json-languageserver;
-
-                  nil.binary.path = lib.getExe pkgs.nil;
-                  package-version-server.binary.path = lib.getExe pkgs.package-version-server;
-
-                  roslyn.binary.arguments = [
-                    "--stdio"
-                    "--autoLoadProjects"
-                  ];
-                  roslyn.binary.path = lib.getExe pkgs.roslyn-ls;
-
-                  ruff.binary.arguments = [ "server" ];
-                  ruff.binary.path = lib.getExe pkgs.ruff;
-
-                  rumdl.binary.arguments = [ "server" ];
-                  rumdl.binary.path = lib.getExe pkgs.rumdl;
-
-                  rust-analyzer.binary.path = lib.getExe pkgs.rust-analyzer;
-
-                  tombi.binary.arguments = [ "lsp" ];
-                  tombi.binary.path = lib.getExe pkgs.tombi;
-
-                  vtsls.binary.arguments = [ "--stdio" ];
-                  vtsls.binary.path = lib.getExe pkgs.vtsls;
-
-                  yaml-language-server.binary.arguments = [ "--stdio" ];
-                  yaml-language-server.binary.path = lib.getExe pkgs.yaml-language-server;
-                };
-
-                node.path = lib.getExe pkgs.nodejs;
-              };
+              dap.Delve.binary = lib.getExe pkgs.delve;
+              dap.netcoredbg.binary = lib.getExe pkgs.netcoredbg;
 
               lsp = {
-                # less intrusive indicator for spell check
+                basedpyright.binary.arguments = [ "--stdio" ];
+                basedpyright.binary.path = lib.getExe' pkgs.basedpyright "basedpyright-langserver";
+
+                bash-language-server.binary.arguments = [ "start" ];
+                bash-language-server.binary.path = lib.getExe pkgs.bash-language-server;
+
+                biome.binary.arguments = [ "lsp-proxy" ];
+                biome.binary.path = lib.getExe pkgs.biome;
+
+                codebook.binary.arguments = [ "serve" ];
+                codebook.binary.path = lib.getExe pkgs.codebook;
                 codebook.initialization_options.diagnosticSeverity = "hint";
 
+                gopls.binary.arguments = [ "-mode=stdio" ];
+                gopls.binary.path = lib.getExe pkgs.gopls;
+
+                json-language-server.binary.arguments = [ "--stdio" ];
+                json-language-server.binary.path = lib.getExe pkgs.vscode-json-languageserver;
+
+                nil.binary.path = lib.getExe pkgs.nil;
+                package-version-server.binary.path = lib.getExe pkgs.package-version-server;
+
+                roslyn.binary.arguments = [
+                  "--stdio"
+                  "--autoLoadProjects"
+                ];
+                roslyn.binary.path = lib.getExe pkgs.roslyn-ls;
+
+                ruff.binary.arguments = [ "server" ];
+                ruff.binary.path = lib.getExe pkgs.ruff;
+
+                rumdl.binary.arguments = [ "server" ];
+                rumdl.binary.path = lib.getExe pkgs.rumdl;
+
+                rust-analyzer.binary.path = lib.getExe pkgs.rust-analyzer;
+
+                tombi.binary.arguments = [ "lsp" ];
+                tombi.binary.path = lib.getExe pkgs.tombi;
+
+                vtsls.binary.arguments = [ "--stdio" ];
+                vtsls.binary.path = lib.getExe pkgs.vtsls;
                 vtsls.settings = {
                   javascript.updateImportsOnFileMove.enabled = "always";
                   typescript.updateImportsOnFileMove.enabled = "always";
                 };
+
+                yaml-language-server.binary.arguments = [ "--stdio" ];
+                yaml-language-server.binary.path = lib.getExe pkgs.yaml-language-server;
               };
 
               node.path = lib.getExe pkgs.nodejs;
@@ -171,14 +162,10 @@
             };
           };
 
-          xdg.configFile."gram/settings.jsonc" = lib.mkIf cfg.installRemoteServer {
-            source = lib.mkForce (
-              pkgs.writeText "gram-server-settings.jsonc" (
-                builtins.toJSON (
-                  lib.recursiveUpdate (builtins.removeAttrs cfg.settings [ "linux" ]) cfg.settings.linux
-                )
-              )
-            );
+          # The home-manager module only writes settings when the client is enabled, but a
+          # server-only install would still use them.
+          xdg.configFile."gram/settings.jsonc" = lib.mkIf (!cfg.enable && cfg.installRemoteServer) {
+            source = pkgs.writeText "gram-server-settings.jsonc" (builtins.toJSON cfg.settings);
           };
 
           xdg.configFile."rumdl/rumdl.toml".source = (pkgs.formats.toml { }).generate "rumdl.toml" {
@@ -194,43 +181,76 @@
     let
       user = config.home-manager.users.${config.wsl.defaultUser};
       settings = user.programs.gram.settings;
+      binaries = lib.collect (
+        value: builtins.isString value && lib.hasPrefix "${builtins.storeDir}/" value
+      ) settings;
+      # Windows can invoke Linux commands with `wsl <command>`, which we could do without shims if
+      # all Gram settings for binaries provided the option to control arguments passed (as you can
+      # for LSPs), but they do not, so we wrap each binary in one that internally calls `wsl`.
+      shims = map (
+        binary:
+        lib.fix (shim: {
+          key = "gram-wsl-shim-${shim.basename}";
+          inherit binary;
+          basename = builtins.unsafeDiscardStringContext (builtins.baseNameOf binary);
+          package = pkgs.wsl-exec-shim.override { wslBinaryPath = binary; };
+        })
+      ) binaries;
     in
-    lib.mkIf (config.wsl.enable && user.programs.gram.installRemoteServer) {
-      # We could also try using `GRAM_SYSTEM_EXTENSIONS_DIR` to change where the Windows client
-      # reads extensions from, pointing it to the network mount path for the linux extensions, but
-      # that would slow the editor's load times at best, and make it fail to load at worst.
-      gramExtensions = {
-        destination = "AppData/Local/Gram/extensions/installed/";
-        source = "${
-          pkgs.symlinkJoin {
-            name = "gram-windows-extensions";
-            paths = user.programs.gram.extensionPackages;
-          }
-        }/share/zed/extensions/";
-      };
-      # Because we cannot place a symlink to this file on the Windows host without elevated
-      # permissions, like we do in NixOS, we settle for placing a copy on activation that is made
-      # read-only to prevent modification, retaining the consistency guarantees we get in NixOS. We
-      # would write to the same settings.jsonc file that the user uses, but gram writes to that file
-      # to store recent project paths, which we would otherwise clobber.
-      gramGlobalSettings = {
-        destination = "AppData/Roaming/Gram/global_settings.jsonc";
-        source = (pkgs.formats.json { }).generate "gram-windows-global-settings.jsonc" (
-          builtins.removeAttrs settings [ "linux" ]
-        );
-      };
-      # A remote client won't read the server's keymaps, so we have to place them on Windows.
-      gramKeymap = {
-        destination = "AppData/Roaming/Gram/keymap.jsonc";
-        source = (pkgs.formats.json { }).generate "gram-windows-keymap.jsonc" user.programs.gram.keymaps;
-      };
-      # If settings.json is missing, such as in a fresh install, gram may initialize the file with a
-      # theme that overrides ours, so we initialize an empty one first to avoid that.
-      gramSettings = {
-        destination = "AppData/Roaming/Gram/settings.jsonc";
-        overwrite = false;
-        readOnly = false;
-        source = pkgs.writeText "gram-windows-settings.jsonc" "{}\n";
-      };
-    };
+    lib.mkIf (config.wsl.enable && user.programs.gram.installRemoteServer) (
+      {
+        # We could also try using `GRAM_SYSTEM_EXTENSIONS_DIR` to change where the Windows client
+        # reads extensions from, pointing it to the network mount path for the linux extensions, but
+        # that would slow the editor's load times at best, and make it fail to load at worst.
+        gramExtensions = {
+          destination = "AppData/Local/Gram/extensions/installed/";
+          source =
+            pkgs.symlinkJoin {
+              name = "gram-windows-extensions";
+              paths = user.programs.gram.extensionPackages;
+            }
+            + "/share/zed/extensions/";
+        };
+        # Because we cannot place a symlink to this file on the Windows host without elevated
+        # permissions, like we do in NixOS, we settle for placing a copy on activation that is made
+        # read-only to prevent modification, retaining the consistency guarantees we get in NixOS.
+        # We would write to the same settings.jsonc file that the user uses, but gram writes to that
+        # file to store recent project paths, which we would otherwise clobber.
+        gramGlobalSettings = {
+          destination = "AppData/Roaming/Gram/global_settings.jsonc";
+          source = (pkgs.formats.json { }).generate "gram-windows-global-settings.jsonc" (
+            lib.mapAttrsRecursive (
+              _: value:
+              if builtins.isString value then
+                (lib.findFirst (shim: shim.binary == value) { basename = value; } shims).basename
+              else
+                value
+            ) settings
+          );
+        };
+        # A remote client won't read the server's keymaps, so we have to place them on Windows.
+        gramKeymap = {
+          destination = "AppData/Roaming/Gram/keymap.jsonc";
+          source = (pkgs.formats.json { }).generate "gram-windows-keymap.jsonc" user.programs.gram.keymaps;
+        };
+        # If settings.json is missing, such as in a fresh install, gram may initialize the file with
+        # a theme that overrides ours, so we initialize an empty one first to avoid that.
+        gramSettings = {
+          destination = "AppData/Roaming/Gram/settings.jsonc";
+          overwrite = false;
+          readOnly = false;
+          source = pkgs.writeText "gram-windows-settings.jsonc" "{}\n";
+        };
+      }
+      # We reuse the Linux binaries from Windows, even when Gram is not using the WSL remote server
+      // builtins.listToAttrs (
+        map (shim: {
+          name = shim.key;
+          value = {
+            source = lib.getExe shim.package;
+            destination = "AppData/Local/Programs/Gram/bin/${shim.basename}.exe";
+          };
+        }) shims
+      )
+    );
 }
