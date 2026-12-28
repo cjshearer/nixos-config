@@ -36,7 +36,6 @@
   networking.networkmanager.enable = true;
 
   home-manager.users.cjshearer.programs.atuin.enable = true;
-  home-manager.users.cjshearer.programs.devenv.enable = true;
   home-manager.users.cjshearer.programs.entr.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
   home-manager.users.cjshearer.programs.gram.enable = true;
