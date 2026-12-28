@@ -8,7 +8,12 @@
 {
   home-manager.sharedModules = [
     (
-      { config, osConfig, ... }:
+      {
+        config,
+        osConfig,
+        lib,
+        ...
+      }:
       let
         cfg = config.programs.gram;
       in
@@ -162,11 +167,19 @@
             };
           };
 
-          # The home-manager module only writes settings when the client is enabled, but a
-          # server-only install would still use them.
-          xdg.configFile."gram/settings.jsonc" = lib.mkIf (!cfg.enable && cfg.installRemoteServer) {
-            source = pkgs.writeText "gram-server-settings.jsonc" (builtins.toJSON cfg.settings);
-          };
+          # Gram writes to settings.jsonc to store recent project paths, so we place our
+          # settings in global_settings.jsonc instead of clobbering the recent projects.
+          xdg.configFile."gram/global_settings.jsonc".source =
+            (pkgs.formats.json { }).generate "gram-global-settings.jsonc"
+              cfg.settings;
+          xdg.configFile."gram/settings.jsonc".enable = lib.mkForce false;
+          home.activation.gramSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            settingsFile="$HOME/.config/gram/settings.jsonc"
+            if [[ ! -e "$settingsFile" ]]; then
+              run mkdir -p "$(dirname "$settingsFile")"
+              run sh -c 'printf "{}\n" > "$1"' _ "$settingsFile"
+            fi
+          '';
 
           xdg.configFile."rumdl/rumdl.toml".source = (pkgs.formats.toml { }).generate "rumdl.toml" {
             global.extend-enable = [ "MD060" ];
