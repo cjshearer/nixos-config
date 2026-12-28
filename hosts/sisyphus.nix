@@ -39,6 +39,7 @@
   home-manager.users.cjshearer.programs.entr.enable = true;
   home-manager.users.cjshearer.programs.git.enable = true;
   home-manager.users.cjshearer.programs.gram.enable = true;
+  home-manager.users.cjshearer.programs.gram.installRemoteServer = true;
   home-manager.users.cjshearer.programs.helix.enable = true;
   home-manager.users.cjshearer.programs.jujutsu.enable = true;
   home-manager.users.cjshearer.programs.kicad.enable = true;
