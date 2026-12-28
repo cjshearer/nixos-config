@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   config,
   ...
 }:
@@ -20,6 +21,7 @@ lib.mkIf config.services.immich.enable {
   services.immich.mediaLocation = immichLocalPath;
   services.immich.user = "cjshearer";
 
+  services.postgresql.package = pkgs.postgresql_19;
   services.tailscale.enable = true;
 
   systemd.services.immich-server.after = [ immichSeedUnit ];
