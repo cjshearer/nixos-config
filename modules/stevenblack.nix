@@ -1,6 +1,0 @@
-{
-  ...
-}:
-{
-  networking.stevenblack.enable = true;
-}

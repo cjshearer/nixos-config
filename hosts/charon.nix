@@ -29,6 +29,7 @@
 
   nixpkgs.hostPlatform = "aarch64-linux";
 
+  services.blocky.enable = true;
   services.immich.enable = true;
   services.qbittorrent.enable = true;
   services.tailscale.enable = true;
