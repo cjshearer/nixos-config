@@ -39,14 +39,15 @@
           directory = ./pkgs;
         };
 
-      packageNames = builtins.attrNames (
-        nixpkgs.lib.filesystem.packagesFromDirectoryRecursive {
-          callPackage = _: _: null;
-          directory = ./pkgs;
-        }
+      packageSets = eachSystem (
+        system:
+        let
+          prev = nixpkgs.legacyPackages.${system};
+          localPackages = overlay final prev;
+          final = prev // localPackages;
+        in
+        { inherit final localPackages; }
       );
-
-      packagesFor = eachSystem (system: nixpkgs.legacyPackages.${system}.extend overlay);
     in
     {
       nixosConfigurations = nixpkgs.lib.genAttrs' (nixpkgs.lib.fileset.toList ./hosts) (host: rec {
@@ -66,8 +67,8 @@
 
       nixosModules.default.imports = nixpkgs.lib.fileset.toList ./modules;
 
-      packages = eachSystem (system: nixpkgs.lib.getAttrs packageNames packagesFor.${system});
+      packages = eachSystem (system: packageSets.${system}.localPackages);
 
-      legacyPackages = packagesFor;
+      legacyPackages = eachSystem (system: packageSets.${system}.final);
     };
 }
