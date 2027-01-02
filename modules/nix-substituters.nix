@@ -49,6 +49,7 @@
           (host: {
             url = "http://${host}:${builtins.toString config.services.nix-serve.port}";
             priority = 0;
+            on_unavailable = "skip";
           })
           (
             lib.optionals config.services.tailscale.enable (
